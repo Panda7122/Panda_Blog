@@ -318,6 +318,10 @@ label input:focus, label select:focus, textarea:focus, .title-input:focus { outl
 .prose hr { border: 0; height: 1px; background: var(--border); margin: 2em 0; }
 .prose ul, .prose ol { padding-left: 1.5em; }
 .prose li { margin: 0.25em 0; }
+.prose li > ul, .prose li > ol { margin: 0.25em 0; }
+.prose li::marker { color: var(--lav-600); }
+.prose ul ul { list-style-type: circle; }
+.prose ul ul ul { list-style-type: square; }
 .prose .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 .prose input[type='checkbox'] { accent-color: var(--lav-600); }
 

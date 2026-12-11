@@ -13,22 +13,64 @@ import type { Element, ElementContent, Root as HRoot } from 'hast';
 
 export const BOX_KINDS = ['info', 'success', 'warning', 'danger'] as const;
 
-/** HackMD 的 `:::spoiler 標題` 轉成 remark-directive 的 `:::spoiler[標題]`（不改變行數） */
+/** 行首空白的寬度（Tab 算 4 格） */
+function indentWidth(ws: string): number {
+  let w = 0;
+  for (const c of ws) w = c === '\t' ? w + 4 - (w % 4) : w + 1;
+  return w;
+}
+
+/**
+ * 前處理（不改變行數）：
+ * - HackMD 的 `:::spoiler 標題` 轉成 remark-directive 的 `:::spoiler[標題]`
+ * - 清單縮排放寬：Markdown 標準要求子項目縮排到父項目文字的位置（`1. ` 要 3 格），
+ *   這裡只要比父項目多縮 2 格以上（或一個 Tab）就當成子項目，自動補齊縮排
+ */
 export function preprocessHackmd(src: string): string {
-  let fence: { ch: string; len: number } | null = null;
+  let fence: { ch: string; len: number; shift: number } | null = null;
+  // 目前所在的清單項目：原始的符號位置、原始/調整後的文字起點
+  const stack: { orig: number; origContent: number; content: number }[] = [];
+  const top = () => stack[stack.length - 1];
+
   return src
     .split('\n')
     .map((line) => {
-      const f = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-      if (f) {
-        const ch = f[1][0];
-        if (!fence) fence = { ch, len: f[1].length };
-        else if (ch === fence.ch && f[1].length >= fence.len && !f[2].trim()) fence = null;
-        return line;
+      const ws = /^[ \t]*/.exec(line)![0];
+      const rest = line.slice(ws.length);
+      const width = indentWidth(ws);
+      const reindent = (n: number) => (n === width && !ws.includes('\t') ? line : ' '.repeat(n) + rest);
+
+      // 程式碼區塊裡面不動，只跟著開頭那行一起位移
+      if (fence) {
+        const f = /^(`{3,}|~{3,})\s*$/.exec(rest);
+        if (f && f[1][0] === fence.ch && f[1].length >= fence.len) {
+          const shift = fence.shift;
+          fence = null;
+          return reindent(width + shift);
+        }
+        return reindent(Math.max(0, width + fence.shift));
       }
-      if (fence) return line;
-      const m = /^(\s*):::\s*(info|success|warning|danger|spoiler)\s+([^[{].*?)\s*$/.exec(line);
-      return m ? `${m[1]}:::${m[2]}[${m[3].replace(/[[\]]/g, '\\$&')}]` : line;
+      if (!rest) return line;
+
+      const item = /^([-*+]|\d{1,9}[.)])([ \t]+|$)/.exec(rest);
+      while (stack.length && width < top().orig + 2) stack.pop();
+      let target = width;
+      if (item) {
+        if (stack.length) target = top().content;
+        const markLen = item[1].length + Math.max(1, item[2].length);
+        stack.push({ orig: width, origContent: width + markLen, content: target + markLen });
+      } else if (stack.length) {
+        target = top().content + Math.max(0, width - top().origContent);
+      }
+
+      const f = /^(`{3,}|~{3,})(.*)$/.exec(rest);
+      if (f) {
+        fence = { ch: f[1][0], len: f[1].length, shift: target - width };
+        return reindent(target);
+      }
+      const m = /^:::\s*(info|success|warning|danger|spoiler)\s+([^[{].*?)\s*$/.exec(rest);
+      if (m) return ' '.repeat(target) + `:::${m[1]}[${m[2].replace(/[[\]]/g, '\\$&')}]`;
+      return reindent(target);
     })
     .join('\n');
 }
