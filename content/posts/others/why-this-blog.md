@@ -3,7 +3,7 @@ title: "為什麼要做這個部落格"
 date: 2026-10-29
 tags: []
 summary: "這是一個關於失去一切的人的故事"
-pinned: true
+draft: true
 ---
 搭早安
 我想在這裡說說為什麼我會想要做這個blog
